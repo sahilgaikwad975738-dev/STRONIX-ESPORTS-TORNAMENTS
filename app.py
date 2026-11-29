@@ -25,13 +25,13 @@ MAX_SQUADS = 48
 IST = timezone(timedelta(hours=5, minutes=30))
 START = datetime(2026, 12, 20, 18, 0, tzinfo=IST)
 
-PRIZES = [("₹50,000", "1st place"), ("₹25,000", "2nd place"),
-          ("₹10,000", "3rd place"), ("₹5,000", "Most kills")]
 SCHEDULE = [("Qualifiers", "20 Dec 2026", "Bermuda", "6:00 PM"),
             ("Semi-finals", "21 Dec 2026", "Purgatory", "6:00 PM"),
             ("Grand final", "22 Dec 2026", "Kalahari", "7:00 PM")]
-LEADERBOARD = [(1, "Desi Dragons", 74, 188), (2, "Mumbai Mavericks", 69, 171),
-               (3, "Headshot Hustlers", 61, 160), (4, "Zone Runners", 52, 144)]
+# Sample standings. Put the PLAYER name of each winner here (not the team name):
+# (rank, player name, points, kills)
+LEADERBOARD = [(1, "SHADOW_X", 74, 188), (2, "Vikram77", 69, 171),
+               (3, "NightFury", 61, 160), (4, "ZoneKing", 52, 144)]
 RULES = [
     "Squads have 4 players plus 1 optional substitute.",
     "Every player joins on their own account. Account sharing means disqualification.",
@@ -469,17 +469,6 @@ div[role="radiogroup"] label:has(input:checked) p{color:#190b05 !important;font-
 .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:12px;}
 .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cy),var(--or));}
 
-/* prizes */
-.prize{text-align:center;}
-.prize .rank{font-size:.8rem;letter-spacing:.3em;color:var(--mut);text-transform:uppercase;}
-.prize .amt{font-family:'Orbitron',sans-serif;font-weight:900;font-size:1.65rem;margin-top:8px;color:#fff;}
-.prize.gold{border-color:rgba(255,196,0,.6);box-shadow:0 0 34px rgba(255,176,0,.20);}
-.prize.gold .amt{color:#ffc400;}
-.prize.silver .amt{color:#cfd8e8;}
-.prize.bronze .amt{color:#ff9b5c;}
-.prize.cyan{border-color:rgba(0,229,255,.45);}
-.prize.cyan .amt{color:var(--cy);}
-
 /* schedule / custom cards */
 .stage{border-left:3px solid var(--or);}
 .stage .n{font-family:'Orbitron',sans-serif;font-size:.7rem;letter-spacing:.3em;color:var(--or);}
@@ -543,6 +532,51 @@ div[data-baseweb="tab-highlight"]{background:var(--or) !important;}
 .stButton>button:disabled{opacity:.35;}
 button[kind="primary"],button[kind="primaryFormSubmit"],button[data-testid="stBaseButton-primary"],button[data-testid="stBaseButton-primaryFormSubmit"]{background:linear-gradient(90deg,#ff9a00,#ff4d00) !important;border:none !important;color:#190b05 !important;font-weight:800;box-shadow:0 0 22px rgba(255,98,0,.4);}
 button[kind="primary"]:hover,button[kind="primaryFormSubmit"]:hover,button[data-testid="stBaseButton-primary"]:hover,button[data-testid="stBaseButton-primaryFormSubmit"]:hover{filter:brightness(1.1);color:#190b05 !important;}
+
+
+.champ{text-align:center;border-color:rgba(255,196,0,.6);box-shadow:0 0 34px rgba(255,176,0,.2);margin-bottom:14px;}
+.champ .k{font-size:.74rem;letter-spacing:.34em;color:var(--cy);text-transform:uppercase;}
+.champ .nm{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(1.5rem,5vw,2.3rem);color:#ffc400;margin:6px 0 2px;text-shadow:0 0 22px rgba(255,176,0,.5);}
+.champ .pts{color:var(--mut);letter-spacing:.14em;font-size:.95rem;}
+
+/* mobile */
+html,body,.stApp,[data-testid="stMain"]{overflow-x:hidden;}
+.st-key-navrow [data-testid="stHorizontalBlock"]{flex-wrap:nowrap !important;gap:.5rem !important;align-items:center;}
+.st-key-navrow [data-testid="stColumn"],.st-key-navrow [data-testid="column"]{min-width:0 !important;}
+@media(max-width:820px){.stApp{background-attachment:scroll;}}
+@media(max-width:640px){
+.block-container{padding:.6rem .7rem 2.5rem !important;}
+.topbar{padding:8px 12px;margin-bottom:12px;}
+.brand img{height:34px;}
+.brand b{font-size:.9rem;}
+.brand small{font-size:.58rem;letter-spacing:.38em;}
+.chip.evt,.chip.usr{display:none;}
+.slidetag{font-size:.64rem;padding:6px 12px;letter-spacing:.1em;}
+div[role="radiogroup"]{gap:6px;}
+div[role="radiogroup"] label{padding:6px 11px;}
+div[role="radiogroup"] label p{font-size:.58rem;letter-spacing:.08em;}
+.sec-title{font-size:1.2rem;margin-top:16px;}
+.sec-sub{font-size:1rem;}
+.glass{padding:14px;border-radius:14px;}
+.hero img{width:150px;}
+.kicker{letter-spacing:.2em;font-size:.62rem;}
+.sub{font-size:1.05rem;}
+.cd{gap:8px;}
+.cdbox{padding:10px 2px;border-radius:12px;}
+.cdbox .lbl{font-size:.56rem;letter-spacing:.1em;}
+.fee .amt{font-size:1.5rem;}
+.lb th{letter-spacing:.1em;font-size:.6rem;padding:6px 8px;white-space:nowrap;}
+.lb td{padding:10px 8px;font-size:1rem;white-space:nowrap;}
+.rule{padding:12px;gap:12px;}
+.rule .no{width:36px;height:36px;}
+.rule .tx{font-size:1.05rem;padding-top:4px;}
+.authhead img{width:120px;}
+[data-testid="stForm"]{padding:12px;}
+.stButton>button,[data-testid="stFormSubmitButton"]>button{padding:.55rem .4rem;}
+.stButton>button p,[data-testid="stFormSubmitButton"]>button p{font-size:.64rem;letter-spacing:.06em;}
+.dots{gap:5px;}
+.dots i.on{width:22px;}
+}
 
 /* slide dots + footer */
 .dots{display:flex;gap:8px;justify-content:center;align-items:center;padding-top:14px;}
@@ -720,19 +754,18 @@ else:
 
 
 def slide_home(left):
-    total = sum(int(a.replace("₹", "").replace(",", "")) for a, _ in PRIZES)
     H(f"""
     <div class="slide hero">
       {logo_img()}
       <div class="kicker">FREE FIRE · SQUAD SHOWDOWN</div>
       <div class="title">INFERNO CUP 2026</div>
       <div class="sub">{MAX_SQUADS} squads. {len(SCHEDULE)} maps. One Booyah.
-      Register your squad and fight for a ₹{total:,} prize pool.</div>
+      Register your squad and fight for the Inferno Cup.</div>
     </div>""")
     countdown()
     H(f"""
     <div class="slide grid g3">
-      <div class="glass stat"><div class="k">Prize pool</div><div class="v or">₹{total:,}</div></div>
+      <div class="glass stat"><div class="k">Format</div><div class="v or">4 + 1 SUB</div></div>
       <div class="glass stat"><div class="k">Squad slots</div><div class="v">{max(left, 0)} / {MAX_SQUADS}</div>
         <div class="bar"><i style="width:{int(round((MAX_SQUADS - max(left, 0)) / MAX_SQUADS * 100))}%"></i></div></div>
       <div class="glass stat"><div class="k">Kick-off</div><div class="v">{START.strftime("%d %b")} · {START.strftime("%I:%M %p").lstrip("0")} IST</div></div>
@@ -744,11 +777,6 @@ def slide_home(left):
 
 
 def slide_tournament():
-    cls = ["gold", "silver", "bronze", "cyan"]
-    prizes = "".join(
-        f'<div class="glass prize {c}"><div class="rank">{html.escape(lab)}</div>'
-        f'<div class="amt">{html.escape(amt)}</div></div>'
-        for (amt, lab), c in zip(PRIZES, cls))
     stages = "".join(
         f'<div class="glass stage"><div class="n">STAGE {i:02d}</div>'
         f'<div class="nm">{html.escape(nm)}</div>'
@@ -759,16 +787,20 @@ def slide_tournament():
     rows = "".join(
         f'<tr><td><span class="rk r{r}">{r}</span></td><td>{html.escape(n)}</td>'
         f'<td>{p}</td><td>{k}</td></tr>' for r, n, p, k in LEADERBOARD)
+    top = LEADERBOARD[0]
+    champ = (f'<div class="glass champ"><div class="k">Current leader</div>'
+             f'<div class="nm">{html.escape(top[1])}</div>'
+             f'<div class="pts">{top[2]} PTS · {top[3]} KILLS</div></div>')
     H(f"""
     <div class="slide">
       <div class="sec-title">THE <em>TOURNAMENT</em></div>
-      <div class="sec-sub">Prize pool, match schedule and standings.</div>
-      <div class="grid g4">{prizes}</div>
+      <div class="sec-sub">Match schedule and live standings.</div>
       <div class="sec-title" style="font-size:1.15rem">SCHEDULE</div>
       <div class="grid g3">{stages}</div>
       <div class="sec-title" style="font-size:1.15rem">LEADERBOARD</div>
+      {champ}
       <div class="glass lbwrap"><table class="lb">
-        <tr><th>Rank</th><th>Squad</th><th>Points</th><th>Kills</th></tr>{rows}
+        <tr><th>Rank</th><th>Player</th><th>Points</th><th>Kills</th></tr>{rows}
       </table></div>
     </div>""")
 
@@ -930,9 +962,9 @@ if st.session_state.get("uid") and not user:
     st.session_state.pop("uid", None)
 left = MAX_SQUADS - squad_count()
 
-chips = '<span class="chip">INFERNO CUP 2026</span>'
+chips = '<span class="chip evt">INFERNO CUP 2026</span>'
 if user:
-    chips = f'<span class="chip cy">{html.escape(user["nick"])}</span>' + chips
+    chips = f'<span class="chip cy usr">{html.escape(user["nick"])}</span>' + chips
 slide_name = st.session_state["slide"]
 chips += (f'<span class="slidetag"><i></i>{SLIDES.index(slide_name) + 1:02d} · '
           f'{html.escape(slide_name.upper())}</span>')
@@ -945,7 +977,7 @@ H(f"""
 
 st.radio("Slides", SLIDES, key="slide", horizontal=True,
          label_visibility="collapsed",
-         format_func=lambda s: f"{SLIDES.index(s) + 1:02d} · {s.upper()}")
+         format_func=lambda s: s.upper())
 
 current = st.session_state["slide"]
 if current == "Home":
@@ -962,14 +994,15 @@ else:
     slide_register(user, left)
 
 idx = SLIDES.index(current)
-prev_col, dot_col, next_col = st.columns([1, 2, 1])
-prev_col.button("←  PREV", on_click=go, args=(-1,), disabled=idx == 0,
-                key="prev_slide")
-dots = "".join(f'<i class="{"on" if i == idx else ""}"></i>'
-               for i in range(len(SLIDES)))
-with dot_col:
-    H(f'<div class="dots">{dots}</div>')
-next_col.button("NEXT  →", on_click=go, args=(1,),
-                disabled=idx == len(SLIDES) - 1, key="next_slide")
+with st.container(key="navrow"):
+    prev_col, dot_col, next_col = st.columns([1, 2, 1])
+    prev_col.button("←  PREV", on_click=go, args=(-1,), disabled=idx == 0,
+                    key="prev_slide")
+    dots = "".join(f'<i class="{"on" if i == idx else ""}"></i>'
+                   for i in range(len(SLIDES)))
+    with dot_col:
+        H(f'<div class="dots">{dots}</div>')
+    next_col.button("NEXT  →", on_click=go, args=(1,),
+                    disabled=idx == len(SLIDES) - 1, key="next_slide")
 
 H('<div class="foot">© 2026 STRONIX ESPORTS · FREE FIRE TOURNAMENTS</div>')
