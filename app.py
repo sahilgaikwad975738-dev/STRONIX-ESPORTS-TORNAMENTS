@@ -52,7 +52,12 @@ CUSTOM_STEPS = [
     ("02", "Get the room", "Room ID and password are shared with registered squads before every match."),
     ("03", "Join and win", "Be inside the custom room 10 minutes early. Late squads lose the match."),
 ]
-SLIDES = ["Home", "Tournament", "Custom", "Rules", "Register"]
+SLIDES = ["Home", "Tournament", "Custom", "Entry Fees", "Rules", "Register"]
+SOLO_FEE = 30  # Bermuda Solo, per player
+# (mode, players per side, entry fee per player, total prize for the winning side)
+CUSTOM_MODES = [("1v1 Custom", 1, 20, 30),
+                ("2v2 Custom", 2, 20, 60),
+                ("4v4 Custom", 4, 20, 120)]
 
 # Logo (transparent PNG) embedded so the app never fails on a missing image file.
 LOGO_B64 = (
@@ -498,6 +503,15 @@ div[role="radiogroup"] label:has(input:checked) p{color:#190b05 !important;font-
 .rk.r2{background:#cfd8e8;color:#10141c;}
 .rk.r3{background:#ff9b5c;color:#1c0d03;}
 
+/* fees */
+.fee{text-align:center;}
+.fee .nm{font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;color:#fff;letter-spacing:.06em;}
+.fee .amt{font-family:'Orbitron',sans-serif;font-weight:900;font-size:2rem;color:var(--am);margin:10px 0 0;text-shadow:0 0 18px rgba(255,122,0,.45);}
+.fee .per{font-size:.74rem;letter-spacing:.3em;color:var(--mut);text-transform:uppercase;}
+.fee .note{margin-top:12px;color:#bcc5d8;font-size:1.05rem;}
+.fee.solo{border-color:rgba(0,229,255,.45);}
+.fee.solo .amt{color:var(--cy);text-shadow:0 0 18px rgba(0,229,255,.4);}
+.lb td.hl{color:var(--am);font-weight:700;}
 /* rules */
 .rule{display:flex;gap:16px;align-items:flex-start;margin-bottom:12px;padding:16px 18px;}
 .rule .no{flex:0 0 auto;width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;font-weight:900;color:#190b05;background:linear-gradient(135deg,#ffb000,#ff5a00);box-shadow:0 0 18px rgba(255,122,0,.4);}
@@ -777,6 +791,34 @@ def slide_custom():
     </div>""")
 
 
+def slide_fees():
+    cards = (
+        f'<div class="glass fee solo"><div class="nm">Bermuda Solo</div>'
+        f'<div class="amt">₹{SOLO_FEE}</div><div class="per">per player</div>'
+        f'<div class="note">Prize announced soon</div></div>')
+    cards += "".join(
+        f'<div class="glass fee"><div class="nm">{html.escape(nm)}</div>'
+        f'<div class="amt">₹{fee}</div><div class="per">per player</div>'
+        f'<div class="note">{team * 2} players</div></div>'
+        for nm, team, fee, _ in CUSTOM_MODES)
+    rows = "".join(
+        f'<tr><td>{html.escape(nm)}</td><td>{team * 2}</td>'
+        f'<td>₹{team * 2 * fee}</td><td class="hl">₹{prize}</td>'
+        f'<td>₹{prize // team}</td></tr>'
+        for nm, team, fee, prize in CUSTOM_MODES)
+    H(f"""
+    <div class="slide">
+      <div class="sec-title">ENTRY <em>FEES</em></div>
+      <div class="sec-sub">Pick your mode. Fees are per player.</div>
+      <div class="grid g4">{cards}</div>
+      <div class="sec-title" style="font-size:1.15rem">CUSTOM PRIZE BREAKDOWN</div>
+      <div class="glass lbwrap"><table class="lb">
+        <tr><th>Mode</th><th>Players</th><th>Total collection</th><th>Winner prize</th><th>Per winner</th></tr>{rows}
+      </table></div>
+      <div class="sec-sub" style="margin-top:12px">The winning side shares the winner prize equally.</div>
+    </div>""")
+
+
 def slide_rules():
     items = "".join(
         f'<div class="glass rule"><div class="no">{i}</div>'
@@ -912,6 +954,8 @@ elif current == "Tournament":
     slide_tournament()
 elif current == "Custom":
     slide_custom()
+elif current == "Entry Fees":
+    slide_fees()
 elif current == "Rules":
     slide_rules()
 else:
