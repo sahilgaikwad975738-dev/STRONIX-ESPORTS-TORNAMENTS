@@ -53,7 +53,8 @@ CUSTOM_STEPS = [
     ("02", "Get the room", "Room ID and password are shared with registered squads before every match."),
     ("03", "Join and win", "Be inside the custom room 10 minutes early. Late squads lose the match."),
 ]
-SLIDES = ["Home", "Tournament", "Custom", "Entry Fees", "Rules", "Register", "Play"]
+BASE_SLIDES = ["Home", "Tournament", "Custom", "Entry Fees", "Rules", "Register"]
+SLIDES = BASE_SLIDES + ["Play"]  # "Play" tab is shown only after login
 SOLO_FEE = 30  # Bermuda Solo, per player
 # (mode, players per side, entry fee per player, total prize for the winning side)
 CUSTOM_MODES = [("1v1 Custom", 1, 20, 30),
@@ -676,6 +677,7 @@ def do_signup(nick, email, pw):
                             (email, nick[:32], hash_pw(pw)))
             c.commit()
             st.session_state["uid"] = cur.lastrowid
+            st.session_state["go_play"] = True
         return None
     except sqlite3.IntegrityError:
         return "That email already has an account. Log in instead."
@@ -687,6 +689,7 @@ def do_login(email, pw):
         row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
     if row and check_pw(pw, row["pw"]):
         st.session_state["uid"] = row["id"]
+        st.session_state["go_play"] = True
         return None
     return "Email or password is wrong. Check both and try again."
 
@@ -961,10 +964,15 @@ def slide_register(user, left):
 # ---------- page ----------
 H(CSS + play.EXTRA_CSS)
 st.session_state.setdefault("slide", SLIDES[0])
+if st.session_state.pop("go_play", False):  # just logged in -> open the Play page
+    st.session_state["slide"] = "Play"
 
 user = current_user()
 if st.session_state.get("uid") and not user:
     st.session_state.pop("uid", None)
+SLIDES = BASE_SLIDES + (["Play"] if user else [])
+if st.session_state["slide"] not in SLIDES:
+    st.session_state["slide"] = SLIDES[0]
 left = MAX_SQUADS - squad_count()
 
 chips = '<span class="chip evt">INFERNO CUP 2026</span>'
