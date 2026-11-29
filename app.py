@@ -1,23 +1,22 @@
-"""Stronix Esports - Inferno Cup tournament site (Flask + SQLite).
+"""Stronix Esports - Inferno Cup tournament site (Streamlit + SQLite).
 
-Run:
+Run locally:
     pip install -r requirements.txt
-    python app.py
-Then open http://127.0.0.1:5000
+    streamlit run app.py
 """
+import hashlib
+import hmac
 import os
 import re
 import secrets
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone, timedelta
 
-from flask import (Flask, g, render_template, request, redirect,
-                   url_for, session, flash, abort)
-from werkzeug.security import generate_password_hash, check_password_hash
+import streamlit as st
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, "stronix.db")
-KEY_PATH = os.path.join(BASE, ".secret_key")
 
 MAX_SQUADS = 48
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -38,40 +37,20 @@ RULES = [
     "Points: 1 per kill, plus placement points (Booyah = 12). Admin decisions are final.",
 ]
 
-app = Flask(__name__)
-
-
-def load_secret():
-    if os.environ.get("SECRET_KEY"):
-        return os.environ["SECRET_KEY"]
-    if not os.path.exists(KEY_PATH):
-        with open(KEY_PATH, "w") as f:
-            f.write(secrets.token_hex(32))
-    with open(KEY_PATH) as f:
-        return f.read().strip()
-
-
-app.secret_key = load_secret()
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+st.set_page_config(page_title="Stronix Esports - Inferno Cup",
+                   page_icon="🔥", layout="centered")
 
 
 # ---------- database ----------
-def db():
-    if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
-        g.db.row_factory = sqlite3.Row
-    return g.db
+def connect():
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
-@app.teardown_appcontext
-def close_db(_):
-    conn = g.pop("db", None)
-    if conn:
-        conn.close()
-
-
+@st.cache_resource
 def init_db():
-    with sqlite3.connect(DB_PATH) as c:
+    with closing(connect()) as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS users(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,123 +65,230 @@ def init_db():
             leader_uid TEXT NOT NULL,
             created TEXT DEFAULT CURRENT_TIMESTAMP);
         """)
-
-
-# ---------- helpers ----------
-@app.before_request
-def load_user():
-    g.user = None
-    uid = session.get("uid")
-    if uid:
-        g.user = db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-
-
-@app.before_request
-def csrf_protect():
-    if request.method == "POST":
-        sent = request.form.get("csrf_token", "")
-        if not sent or not secrets.compare_digest(sent, session.get("csrf", "")):
-            abort(400, "Invalid form token. Reload the page and try again.")
-
-
-@app.context_processor
-def inject():
-    if "csrf" not in session:
-        session["csrf"] = secrets.token_hex(16)
-    return {"csrf_token": session["csrf"], "user": g.get("user")}
-
-
-def squad_count():
-    return db().execute("SELECT COUNT(*) FROM squads").fetchone()[0]
-
-
-# ---------- routes ----------
-@app.route("/")
-def index():
-    my_squad = None
-    if g.user:
-        my_squad = db().execute("SELECT * FROM squads WHERE user_id=?",
-                                (g.user["id"],)).fetchone()
-    return render_template(
-        "index.html", prizes=PRIZES, schedule=SCHEDULE, board=LEADERBOARD,
-        rules=RULES, my_squad=my_squad, slots_left=MAX_SQUADS - squad_count(),
-        max_squads=MAX_SQUADS, start_ms=int(START.timestamp() * 1000))
-
-
-@app.route("/signup", methods=["GET", "POST"])
-def signup():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        nick = request.form.get("nick", "").strip()
-        pw = request.form.get("password", "")
-        error = None
-        if not nick:
-            error = "Enter your in-game name."
-        elif not re.match(r"^\S+@\S+\.\S+$", email):
-            error = "Enter a valid email address."
-        elif len(pw) < 6:
-            error = "Use a password with at least 6 characters."
-        if not error:
-            try:
-                cur = db().execute(
-                    "INSERT INTO users(email,nick,pw) VALUES(?,?,?)",
-                    (email, nick[:32], generate_password_hash(pw)))
-                db().commit()
-                session.clear()
-                session["uid"] = cur.lastrowid
-                return redirect(url_for("index") + "#register")
-            except sqlite3.IntegrityError:
-                error = "That email already has an account. Log in instead."
-        flash(error, "err")
-    return render_template("auth.html", mode="signup")
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        pw = request.form.get("password", "")
-        row = db().execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-        if row and check_password_hash(row["pw"], pw):
-            session.clear()
-            session["uid"] = row["id"]
-            return redirect(url_for("index"))
-        flash("Email or password is wrong. Check both and try again.", "err")
-    return render_template("auth.html", mode="login")
-
-
-@app.route("/logout", methods=["POST"])
-def logout():
-    session.clear()
-    return redirect(url_for("index"))
-
-
-@app.route("/register", methods=["POST"])
-def register():
-    if not g.user:
-        return redirect(url_for("login"))
-    name = request.form.get("squad", "").strip()[:24]
-    uid = request.form.get("uid", "").strip()
-    if not name:
-        flash("Enter a squad name.", "err")
-    elif not re.fullmatch(r"\d{8,12}", uid):
-        flash("Free Fire UID must be 8 to 12 digits.", "err")
-    elif squad_count() >= MAX_SQUADS:
-        flash("All 48 slots are filled.", "err")
-    else:
-        try:
-            db().execute(
-                "INSERT INTO squads(user_id,name,leader_uid) VALUES(?,?,?)",
-                (g.user["id"], name, uid))
-            db().commit()
-            flash(f"Squad “{name}” is registered. See you on 20 December.", "ok")
-        except sqlite3.IntegrityError:
-            flash("You have already registered a squad.", "err")
-    return redirect(url_for("index") + "#register")
+        c.commit()
+    return True
 
 
 init_db()
 
-if __name__ == "__main__":
-    app.run(debug=True)
-    
+
+# ---------- helpers ----------
+def hash_pw(pw: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000)
+    return f"{salt}${digest.hex()}"
+
+
+def check_pw(pw: str, stored: str) -> bool:
+    try:
+        salt, digest = stored.split("$", 1)
+    except ValueError:
+        return False
+    test = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000)
+    return hmac.compare_digest(test.hex(), digest)
+
+
+def esc(text: str) -> str:
+    """Escape markdown characters in user-supplied text."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|<>~$])", r"\\\1", text)
+
+
+def squad_count() -> int:
+    with closing(connect()) as c:
+        return c.execute("SELECT COUNT(*) FROM squads").fetchone()[0]
+
+
+def current_user():
+    uid = st.session_state.get("uid")
+    if not uid:
+        return None
+    with closing(connect()) as c:
+        return c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+
+
+def my_squad(user_id):
+    with closing(connect()) as c:
+        return c.execute("SELECT * FROM squads WHERE user_id=?",
+                         (user_id,)).fetchone()
+
+
+def do_signup(nick, email, pw):
+    nick, email = nick.strip(), email.strip().lower()
+    if not nick:
+        return "Enter your in-game name."
+    if not re.match(r"^\S+@\S+\.\S+$", email):
+        return "Enter a valid email address."
+    if len(pw) < 6:
+        return "Use a password with at least 6 characters."
+    try:
+        with closing(connect()) as c:
+            cur = c.execute("INSERT INTO users(email,nick,pw) VALUES(?,?,?)",
+                            (email, nick[:32], hash_pw(pw)))
+            c.commit()
+            st.session_state["uid"] = cur.lastrowid
+        return None
+    except sqlite3.IntegrityError:
+        return "That email already has an account. Log in instead."
+
+
+def do_login(email, pw):
+    email = email.strip().lower()
+    with closing(connect()) as c:
+        row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    if row and check_pw(pw, row["pw"]):
+        st.session_state["uid"] = row["id"]
+        return None
+    return "Email or password is wrong. Check both and try again."
+
+
+def do_register(user_id, name, uid):
+    name, uid = name.strip()[:24], uid.strip()
+    if not name:
+        return "Enter a squad name."
+    if not re.fullmatch(r"\d{8,12}", uid):
+        return "Free Fire UID must be 8 to 12 digits."
+    try:
+        with closing(connect()) as c:
+            c.execute("BEGIN IMMEDIATE")  # lock so the 48-slot limit can't be beaten
+            count = c.execute("SELECT COUNT(*) FROM squads").fetchone()[0]
+            if count >= MAX_SQUADS:
+                c.rollback()
+                return f"All {MAX_SQUADS} slots are filled."
+            c.execute("INSERT INTO squads(user_id,name,leader_uid) VALUES(?,?,?)",
+                      (user_id, name, uid))
+            c.commit()
+        return None
+    except sqlite3.IntegrityError:
+        return "You have already registered a squad."
+
+
+# ---------- UI pieces ----------
+def _countdown_body():
+    left = START - datetime.now(IST)
+    if left.total_seconds() <= 0:
+        st.success("The Inferno Cup is live!")
+        return
+    h, rem = divmod(left.seconds, 3600)
+    m, s = divmod(rem, 60)
+    cols = st.columns(4)
+    for col, (val, label) in zip(cols, [(left.days, "Days"), (h, "Hours"),
+                                        (m, "Minutes"), (s, "Seconds")]):
+        col.metric(label, f"{val:02d}")
+
+
+if hasattr(st, "fragment"):
+    countdown = st.fragment(run_every=1)(_countdown_body)
+else:
+    countdown = _countdown_body
+
+
+def home_tab():
+    st.subheader("Starts in")
+    countdown()
+
+    st.subheader("Prize pool")
+    cols = st.columns(len(PRIZES))
+    for col, (amount, label) in zip(cols, PRIZES):
+        col.metric(label, amount)
+
+    st.subheader("Schedule")
+    st.dataframe(
+        [{"Round": a, "Date": b, "Map": c, "Time (IST)": d}
+         for a, b, c, d in SCHEDULE],
+        hide_index=True, use_container_width=True)
+
+    st.subheader("Leaderboard")
+    st.dataframe(
+        [{"Rank": r, "Squad": n, "Points": p, "Kills": k}
+         for r, n, p, k in LEADERBOARD],
+        hide_index=True, use_container_width=True)
+
+
+def rules_tab():
+    st.subheader("Rules")
+    for i, rule in enumerate(RULES, 1):
+        st.markdown(f"**{i}.** {rule}")
+
+
+def auth_box():
+    st.info("Create an account or log in to register your squad.")
+    t_signup, t_login = st.tabs(["Sign up", "Log in"])
+    with t_signup:
+        with st.form("signup_form"):
+            nick = st.text_input("In-game name", max_chars=32)
+            email = st.text_input("Email")
+            pw = st.text_input("Password (min 6 characters)", type="password")
+            if st.form_submit_button("Create account"):
+                err = do_signup(nick, email, pw)
+                if err:
+                    st.error(err)
+                else:
+                    st.rerun()
+    with t_login:
+        with st.form("login_form"):
+            email = st.text_input("Email", key="login_email")
+            pw = st.text_input("Password", type="password", key="login_pw")
+            if st.form_submit_button("Log in"):
+                err = do_login(email, pw)
+                if err:
+                    st.error(err)
+                else:
+                    st.rerun()
+
+
+def register_tab():
+    left = MAX_SQUADS - squad_count()
+    st.subheader("Squad registration")
+    st.progress(min(1.0, (MAX_SQUADS - left) / MAX_SQUADS),
+                text=f"{max(left, 0)} of {MAX_SQUADS} slots left")
+
+    user = current_user()
+    if not user:
+        st.session_state.pop("uid", None)
+        auth_box()
+        return
+
+    top = st.columns([3, 1])
+    top[0].write(f"Logged in as **{esc(user['nick'])}**")
+    if top[1].button("Log out"):
+        st.session_state.clear()
+        st.rerun()
+
+    if st.session_state.get("flash"):
+        st.success(st.session_state.pop("flash"))
+
+    squad = my_squad(user["id"])
+    if squad:
+        st.success(f"Your squad **{esc(squad['name'])}** is registered "
+                   f"(leader UID {squad['leader_uid']}). See you on 20 December.")
+        return
+
+    if left <= 0:
+        st.error(f"All {MAX_SQUADS} slots are filled.")
+        return
+
+    with st.form("squad_form"):
+        name = st.text_input("Squad name", max_chars=24)
+        uid = st.text_input("Leader's Free Fire UID (8 to 12 digits)", max_chars=12)
+        if st.form_submit_button("Register squad"):
+            err = do_register(user["id"], name, uid)
+            if err:
+                st.error(err)
+            else:
+                st.session_state["flash"] = (
+                    f"Squad “{esc(name.strip()[:24])}” is registered. "
+                    "See you on 20 December.")
+                st.rerun()
+
+
+# ---------- page ----------
+st.title("🔥 Stronix Esports")
+st.caption("Inferno Cup · Free Fire squad tournament")
+
+tab_home, tab_rules, tab_reg = st.tabs(["Home", "Rules", "Register"])
+with tab_home:
+    home_tab()
+with tab_rules:
+    rules_tab()
+with tab_reg:
+    register_tab()
