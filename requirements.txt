@@ -1,6 +1,1 @@
-streamlit
-pandas
-numpy
-plotly
-Pillow
-matplotlib
+streamlit>=1.37
