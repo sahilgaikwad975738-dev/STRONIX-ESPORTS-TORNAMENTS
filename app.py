@@ -420,6 +420,10 @@ header[data-testid="stHeader"]{background:transparent;}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 .chip{font-family:'Orbitron',sans-serif;font-size:.66rem;letter-spacing:.14em;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,122,0,.5);color:var(--am);background:rgba(255,122,0,.08);}
 .chip.cy{border-color:rgba(0,229,255,.5);color:var(--cy);background:rgba(0,229,255,.07);}
+.slidetag{display:inline-flex;align-items:center;gap:9px;font-family:'Orbitron',sans-serif;font-weight:800;font-size:.8rem;letter-spacing:.16em;padding:8px 16px;border-radius:999px;color:#190b05;background:linear-gradient(90deg,#ffb000,#ff5a00);box-shadow:0 0 24px rgba(255,98,0,.55);animation:tagIn .7s cubic-bezier(.2,.8,.2,1) both;}
+.slidetag i{width:8px;height:8px;border-radius:50%;background:#190b05;display:block;animation:pulse 1.4s ease-in-out infinite;}
+@keyframes tagIn{from{opacity:0;transform:translateX(70px);letter-spacing:.7em;filter:blur(6px);}to{opacity:1;transform:none;letter-spacing:.16em;filter:none;}}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.35;transform:scale(.6);}}
 
 /* slide nav (radio) */
 div[role="radiogroup"]{gap:8px;justify-content:center;flex-wrap:wrap;}
@@ -887,6 +891,9 @@ left = MAX_SQUADS - squad_count()
 chips = '<span class="chip">INFERNO CUP 2026</span>'
 if user:
     chips = f'<span class="chip cy">{html.escape(user["nick"])}</span>' + chips
+slide_name = st.session_state["slide"]
+chips += (f'<span class="slidetag"><i></i>{SLIDES.index(slide_name) + 1:02d} · '
+          f'{html.escape(slide_name.upper())}</span>')
 H(f"""
 <div class="topbar">
   <div class="brand"><img src="data:image/png;base64,{ICON_B64}" alt="">
