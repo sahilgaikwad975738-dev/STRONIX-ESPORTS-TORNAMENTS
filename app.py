@@ -738,26 +738,6 @@ def slots_html(left):
             f'{left} of {MAX_SQUADS} slots left</div>')
 
 
-def _countdown_body():
-    secs = int((START - datetime.now(IST)).total_seconds())
-    if secs <= 0:
-        H('<div class="cd-live">● LIVE NOW</div>')
-        return
-    d, r = divmod(secs, 86400)
-    h, r = divmod(r, 3600)
-    m, s = divmod(r, 60)
-    boxes = "".join(
-        f'<div class="cdbox"><div class="num">{v:02d}</div><div class="lbl">{lab}</div></div>'
-        for v, lab in ((d, "Days"), (h, "Hours"), (m, "Minutes"), (s, "Seconds")))
-    H(f'<div class="cd">{boxes}</div>')
-
-
-if hasattr(st, "fragment"):
-    countdown = st.fragment(run_every=1)(_countdown_body)
-else:
-    countdown = _countdown_body
-
-
 def slide_home(left):
     H(f"""
     <div class="slide hero">
@@ -767,7 +747,6 @@ def slide_home(left):
       <div class="sub">{MAX_SQUADS} squads. {len(SCHEDULE)} maps. One Booyah.
       Register your squad and fight for the Inferno Cup.</div>
     </div>""")
-    countdown()
     H(f"""
     <div class="slide grid g3">
       <div class="glass stat"><div class="k">Format</div><div class="v or">4 + 1 SUB</div></div>
