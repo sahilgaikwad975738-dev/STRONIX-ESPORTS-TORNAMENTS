@@ -685,6 +685,8 @@ def do_signup(nick, email, pw):
 
 def do_login(email, pw):
     email = email.strip().lower()
+    if "," in email:
+        return "Your email has a comma (,) instead of a dot (.). Use a dot, like name@gmail.com."
     with closing(connect()) as c:
         row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
     if row and check_pw(pw, row["pw"]):
@@ -713,6 +715,49 @@ def do_register(user_id, name, uid):
         return None
     except sqlite3.IntegrityError:
         return "You have already registered a squad."
+
+
+# ---------- Google login (Streamlit built-in OIDC) ----------
+def google_ready():
+    """True only when Streamlit supports st.login and [auth] secrets exist."""
+    try:
+        return hasattr(st, "login") and "auth" in st.secrets
+    except Exception:
+        return False
+
+
+def google_sync():
+    """If the visitor signed in with Google, log them into our own account
+    (created automatically the first time, matched by verified email)."""
+    if st.session_state.get("uid") or not google_ready():
+        return
+    try:
+        u = st.user
+        if not getattr(u, "is_logged_in", False):
+            return
+        email = (u.get("email") or "").strip().lower()
+        if not email or u.get("email_verified") is False:
+            return
+        nick = (u.get("name") or email.split("@")[0]).strip()[:32]
+    except Exception:
+        return
+    with closing(connect()) as c:
+        row = c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+        if row:
+            uid = row["id"]
+        else:
+            cur = c.execute("INSERT INTO users(email,nick,pw) VALUES(?,?,?)",
+                            (email, nick, hash_pw(secrets.token_urlsafe(32))))
+            c.commit()
+            uid = cur.lastrowid
+    st.session_state["uid"] = uid
+    st.session_state["go_play"] = True
+
+
+def do_logout():
+    st.session_state.pop("uid", None)
+    if google_ready() and getattr(st.user, "is_logged_in", False):
+        st.logout()  # also clears the Google session and reruns
 
 
 # ---------- navigation ----------
@@ -849,11 +894,18 @@ def slide_rules():
 
 
 def auth_forms():
+    if google_ready():
+        st.button("G  CONTINUE WITH GOOGLE", type="primary", on_click=st.login,
+                  key="google_login")
+        H('<div class="sec-sub" style="text-align:center;margin:8px 0 0">'
+          'or use your email</div>')
     t_login, t_signup = st.tabs(["LOG IN", "SIGN UP"])
     with t_login:
         with st.form("login_form"):
-            email = st.text_input("Email", key="login_email")
-            pw = st.text_input("Password", type="password", key="login_pw")
+            # autocomplete hints let the browser / Google Password Manager save and fill
+            email = st.text_input("Email", key="login_email", autocomplete="username")
+            pw = st.text_input("Password", type="password", key="login_pw",
+                               autocomplete="current-password")
             if st.form_submit_button("LOG IN", type="primary"):
                 err = do_login(email, pw)
                 if err:
@@ -863,9 +915,9 @@ def auth_forms():
     with t_signup:
         with st.form("signup_form"):
             nick = st.text_input("In-game name", max_chars=32)
-            email = st.text_input("Email", key="signup_email")
+            email = st.text_input("Email", key="signup_email", autocomplete="username")
             pw = st.text_input("Password (min 6 characters)", type="password",
-                               key="signup_pw")
+                               key="signup_pw", autocomplete="new-password")
             if st.form_submit_button("CREATE ACCOUNT", type="primary"):
                 err = do_signup(nick, email, pw)
                 if err:
@@ -899,7 +951,7 @@ def slide_register(user, left):
     with who:
         H(f'<div class="me">Logged in as <b>{html.escape(user["nick"])}</b></div>')
     if out.button("LOG OUT", key="logout"):
-        st.session_state.pop("uid", None)
+        do_logout()
         st.rerun()
 
     flash = st.session_state.pop("flash", None)
@@ -942,6 +994,7 @@ def slide_register(user, left):
 
 # ---------- page ----------
 H(CSS + play.EXTRA_CSS)
+google_sync()
 st.session_state.setdefault("slide", SLIDES[0])
 if st.session_state.pop("go_play", False):  # just logged in -> open the Play page
     st.session_state["slide"] = "Play"
