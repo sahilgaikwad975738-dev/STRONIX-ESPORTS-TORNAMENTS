@@ -378,22 +378,6 @@ def slide_login(user):
             do_google_login()
         if not problems:
             _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
-        else:
-            items = "".join(f"<li>{html.escape(p).replace('`', '')}</li>" for p in problems)
-            _h(f"""
-            <div class="glass" style="border-color:rgba(255,176,0,.5);text-align:left">
-              <div class="stat"><div class="k">Google login setup needed</div></div>
-              <ul style="color:#ffe2a3;margin:8px 0 0;padding-left:18px">{items}</ul>
-              <div class="sec-sub" style="margin:10px 0 0;font-size:.92rem">
-                Secrets format:<br>
-                <code>[auth]</code><br>
-                <code>redirect_uri = "https://YOUR-APP.streamlit.app/oauth2callback"</code><br>
-                <code>cookie_secret = "long-random-text"</code><br>
-                <code>client_id = "...apps.googleusercontent.com"</code><br>
-                <code>client_secret = "..."</code><br>
-                <code>server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"</code>
-              </div>
-            </div>""")
 
         # Testing-only guest login: shown while Google is not ready, or if GUEST_LOGIN=1
         if problems or guest_allowed():
