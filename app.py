@@ -169,6 +169,9 @@ div[role="radiogroup"] label > div:first-child{display:none;}
 .mcard .d{color:#a1a1aa;font-size:.92rem;}
 button[data-baseweb="tab"] p{color:#d4d4d8 !important;font-weight:700;letter-spacing:.08em;}
 button[data-baseweb="tab"][aria-selected="true"] p{color:#ffb703 !important;}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.72rem;font-weight:800;letter-spacing:.08em;}
+.pill.paid{background:rgba(45,255,154,.14);color:#2dff9a;border:1px solid rgba(45,255,154,.5);}
+.pill.wait{background:rgba(255,176,0,.12);color:#ffcf6b;border:1px solid rgba(255,176,0,.5);}
 .login-wrap{max-width:520px;margin:20px auto 0;text-align:center;}
 .gnote{color:#a1a1aa;font-size:.9rem;margin-top:8px;text-align:center;}
 
@@ -894,8 +897,41 @@ def slide_play(user):
                     st.rerun()
 
 
+def match_players(mode):
+    """Players who joined this match: paid (approved) or waiting for admin check (pending)."""
+    with closing(connect()) as c:
+        return c.execute(
+            "SELECT u.nick, e.status, e.free FROM entries e JOIN users u ON u.id=e.user_id "
+            "WHERE e.mode=? AND e.status IN ('pending','approved') ORDER BY e.id",
+            (mode,)).fetchall()
+
+
+def players_joined(mode):
+    rows = match_players(mode)
+    total = TOURNEY[mode]["slots"]
+    paid = sum(1 for r in rows if r["status"] == "approved")
+    if not rows:
+        body = '<div class="sec-sub" style="margin:8px 0 0">No players yet. Be the first to join!</div>'
+    else:
+        trs = ""
+        for i, r in enumerate(rows, 1):
+            if r["status"] == "approved":
+                badge = '<span class="pill paid">✓ FREE ENTRY</span>' if r["free"] else '<span class="pill paid">✓ PAID</span>'
+            else:
+                badge = '<span class="pill wait">⏳ PAYMENT CHECKING</span>'
+            trs += f"<tr><td>{i}</td><td><b>{html.escape(r['nick'])}</b></td><td>{badge}</td></tr>"
+        body = (f'<table class="lb"><tr><th>#</th><th>Player</th><th>Status</th></tr>{trs}</table>')
+    _h(f"""
+    <div class="glass">
+      <div class="stat"><div class="k">Players joined · {html.escape(mode)}</div></div>
+      <div class="sec-sub" style="margin:6px 0 4px">{paid} paid · {len(rows)}/{total} slots filled</div>
+      {body}
+    </div>""")
+
+
 def play_page(user):
     slide_play(user)
+    players_joined(st.session_state.get("play_mode", MODES[0][0]))
     _admin_panel(user)
 
 
