@@ -129,6 +129,7 @@ div[role="radiogroup"] label > div:first-child{display:none;}
 .stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"]{background:linear-gradient(135deg,#ff9900,#ff5e00);color:#09090b;border:0;font-family:'Chakra Petch',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-radius:10px;box-shadow:0 6px 24px rgba(255,106,0,.35);}
 .stButton>button[kind="primary"]:hover{filter:brightness(1.06);transform:translateY(-2px);}
 .stButton>button{border-radius:10px;font-family:'Chakra Petch',sans-serif;font-weight:700;letter-spacing:.06em;}
+.stButton>button:not([kind="primary"]),.stButton>button:not([kind="primary"]) p{color:#09090b !important;font-weight:700;}
 
 /* hero */
 @keyframes glowPulse{0%,100%{box-shadow:0 0 22px rgba(255,122,0,.28)}50%{box-shadow:0 0 38px rgba(255,183,3,.5)}}
