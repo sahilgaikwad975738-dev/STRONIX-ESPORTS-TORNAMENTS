@@ -20,6 +20,7 @@ import html
 import os
 import re
 import sqlite3
+import uuid
 from contextlib import closing
 
 import streamlit as st
@@ -254,34 +255,96 @@ def get_or_create_user(email, name):
         return dict(row)
 
 
+AUTH_KEYS = ("redirect_uri", "cookie_secret", "client_id", "client_secret", "server_metadata_url")
+
+
+def auth_problems():
+    """Return a list of reasons why Google login cannot work yet (empty list = ready)."""
+    problems = []
+    try:
+        major, minor = (int(x) for x in st.__version__.split(".")[:2])
+        if (major, minor) < (1, 42):
+            problems.append(f"Streamlit {st.__version__} is too old. Use `streamlit>=1.42` in requirements.txt.")
+    except Exception:
+        pass
+    try:
+        import authlib  # noqa: F401
+    except ImportError:
+        problems.append("`Authlib` is not installed. Add `Authlib` to requirements.txt.")
+    try:
+        auth = st.secrets["auth"]
+    except Exception:
+        problems.append("The `[auth]` section is missing in Secrets "
+                        "(Streamlit Cloud: Manage app > Settings > Secrets).")
+        return problems
+    for k in AUTH_KEYS:
+        try:
+            v = str(auth[k]).strip()
+        except Exception:
+            v = ""
+        if not v or "xxxx" in v.lower() or "your-app" in v.lower() or "put-a-long" in v.lower():
+            problems.append(f"`{k}` is missing or still a placeholder in `[auth]`.")
+    return problems
+
+
+def guest_allowed():
+    """Guest (testing) login is shown only while Google login is not ready,
+    or when GUEST_LOGIN=1 is set in Secrets / environment."""
+    flag = os.environ.get("GUEST_LOGIN", "")
+    try:
+        flag = flag or str(st.secrets.get("GUEST_LOGIN", ""))
+    except Exception:
+        pass
+    return flag == "1"
+
+
 def current_user():
-    """Return {'id','email','nick'} when logged in with Google, else None."""
+    """Return {'id','email','nick'} for a Google user (or a testing guest), else None."""
     u = getattr(st, "user", None)
-    if not u or not getattr(u, "is_logged_in", False):
-        st.session_state.pop("google_user", None)
-        return None
-    email = getattr(u, "email", "") or ""
-    if not email:
-        return None
-    cached = st.session_state.get("google_user")
-    if not cached or cached.get("email") != email.strip().lower():
-        st.session_state["google_user"] = get_or_create_user(
-            email, getattr(u, "name", "") or "")
-    return st.session_state["google_user"]
+    if u and getattr(u, "is_logged_in", False):
+        email = getattr(u, "email", "") or ""
+        if email:
+            cached = st.session_state.get("google_user")
+            if not cached or cached.get("email") != email.strip().lower():
+                st.session_state["google_user"] = get_or_create_user(
+                    email, getattr(u, "name", "") or "")
+            return st.session_state["google_user"]
+    st.session_state.pop("google_user", None)
+    return st.session_state.get("guest_user")
 
 
 def do_google_login():
     try:
         st.login()      # one provider in [auth] -> goes straight to Google
-    except Exception:
-        st.error("Google login is not set up yet. Add the [auth] section to "
-                 ".streamlit/secrets.toml (see the bottom of app.py).")
+    except Exception as e:
+        st.error("Google login failed to start.")
+        st.code(f"{type(e).__name__}: {e}")
 
 
 def do_logout():
+    was_google = "google_user" in st.session_state
     st.session_state.pop("google_user", None)
+    st.session_state.pop("guest_user", None)
     st.session_state.pop("is_admin", None)
-    st.logout()
+    if was_google:
+        st.logout()
+
+
+def guest_login(nick):
+    nick = (nick or "").strip()[:24]
+    if len(nick) < 2:
+        return "Enter a name (at least 2 letters)."
+    email = f"guest-{uuid.uuid4().hex[:10]}@guest.local"
+    st.session_state["guest_user"] = get_or_create_user(email, nick)
+    return None
+
+
+def guest_cb():
+    """Button callback (runs before widgets are drawn, so it may change the slide)."""
+    err = guest_login(st.session_state.get("guest_nick", ""))
+    st.session_state["guest_err"] = err or ""
+    if not err:
+        goto("Play")
 
 
 def slide_login(user):
@@ -289,7 +352,8 @@ def slide_login(user):
         _h(f"""
         <div class="login-wrap">
           <div class="login-logo">STRO<em>NIX</em></div>
-          <div class="sec-sub">Welcome back, <b style="color:#fff">{html.escape(user['nick'])}</b></div>
+          <div class="sec-sub">Welcome back, <b style="color:#fff">{html.escape(user['nick'])}</b>
+          {'<span class="rj">GUEST</span>' if user['email'].endswith('@guest.local') else ''}</div>
         </div>""")
         _, mid, _ = st.columns([1, 2, 1])
         with mid:
@@ -299,6 +363,7 @@ def slide_login(user):
                       use_container_width=True)
         return
 
+    problems = auth_problems()
     _h("""
     <div class="login-wrap">
       <div class="login-logo">STRO<em>NIX</em></div>
@@ -308,9 +373,38 @@ def slide_login(user):
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
         if st.button("Continue with Google", type="primary", key="google_login",
-                     icon=":material/login:", use_container_width=True):
+                     icon=":material/login:", use_container_width=True,
+                     disabled=bool(problems)):
             do_google_login()
-        _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
+        if not problems:
+            _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
+        else:
+            items = "".join(f"<li>{html.escape(p).replace('`', '')}</li>" for p in problems)
+            _h(f"""
+            <div class="glass" style="border-color:rgba(255,176,0,.5);text-align:left">
+              <div class="stat"><div class="k">Google login setup needed</div></div>
+              <ul style="color:#ffe2a3;margin:8px 0 0;padding-left:18px">{items}</ul>
+              <div class="sec-sub" style="margin:10px 0 0;font-size:.92rem">
+                Secrets format:<br>
+                <code>[auth]</code><br>
+                <code>redirect_uri = "https://YOUR-APP.streamlit.app/oauth2callback"</code><br>
+                <code>cookie_secret = "long-random-text"</code><br>
+                <code>client_id = "...apps.googleusercontent.com"</code><br>
+                <code>client_secret = "..."</code><br>
+                <code>server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"</code>
+              </div>
+            </div>""")
+
+        # Testing-only guest login: shown while Google is not ready, or if GUEST_LOGIN=1
+        if problems or guest_allowed():
+            _h('<div class="gnote" style="margin-top:14px">— or test without Google —</div>')
+            nick = st.text_input("Guest name", key="guest_nick", placeholder="Your gamer name",
+                                 label_visibility="collapsed")
+            st.button("PLAY AS GUEST (testing)", key="guest_btn", use_container_width=True,
+                      on_click=guest_cb)
+            if st.session_state.get("guest_err"):
+                st.error(st.session_state["guest_err"])
+            st.caption("Guest accounts are for testing. Data is lost when you log out or refresh.")
 
 
 # =====================================================================
