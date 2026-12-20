@@ -373,20 +373,21 @@ def slide_login(user):
     </div>""")
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
-        if st.button("Continue with Google", type="primary", key="google_login",
-                     icon=":material/login:", use_container_width=True,
-                     disabled=bool(problems)):
-            do_google_login()
         if not problems:
+            if st.button("Continue with Google", type="primary", key="google_login",
+                         icon=":material/login:", use_container_width=True):
+                do_google_login()
             _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
 
         # Testing-only guest login: shown while Google is not ready, or if GUEST_LOGIN=1
         if problems or guest_allowed():
-            _h('<div class="gnote" style="margin-top:14px">— or test without Google —</div>')
+            _h('<div class="gnote" style="margin-top:14px">'
+               + ('— or play as guest —' if not problems else 'Type your gamer name and press the button')
+               + '</div>')
             nick = st.text_input("Guest name", key="guest_nick", placeholder="Your gamer name",
                                  label_visibility="collapsed")
-            st.button("PLAY AS GUEST (testing)", key="guest_btn", use_container_width=True,
-                      on_click=guest_cb)
+            st.button("PLAY AS GUEST", key="guest_btn", type="primary",
+                      use_container_width=True, on_click=guest_cb)
             if st.session_state.get("guest_err"):
                 st.error(st.session_state["guest_err"])
             st.caption("Guest accounts are for testing. Data is lost when you log out or refresh.")
