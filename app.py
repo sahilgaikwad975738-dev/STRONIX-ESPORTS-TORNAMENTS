@@ -15,10 +15,12 @@ Optional environment variables:
     Or put a file called paytm_qr.png next to app.py and it will be used instead.
 """
 import base64
+import hashlib
 import hmac
 import html
 import os
 import re
+import secrets
 import sqlite3
 import uuid
 from contextlib import closing
@@ -149,6 +151,8 @@ div[role="radiogroup"] label > div:first-child{display:none;}
 .mcard .n{font-family:'Chakra Petch',sans-serif;font-weight:700;color:#fff;font-size:1.1rem;}
 .mcard .f{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:1.9rem;color:#ffb703;}
 .mcard .d{color:#a1a1aa;font-size:.92rem;}
+button[data-baseweb="tab"] p{color:#d4d4d8 !important;font-weight:700;letter-spacing:.08em;}
+button[data-baseweb="tab"][aria-selected="true"] p{color:#ffb703 !important;}
 .login-wrap{max-width:520px;margin:20px auto 0;text-align:center;}
 .gnote{color:#a1a1aa;font-size:.9rem;margin-top:8px;text-align:center;}
 
@@ -215,6 +219,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT UNIQUE NOT NULL,
             nick TEXT NOT NULL,
+            password_hash TEXT,
             created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS wallet(
             user_id INTEGER PRIMARY KEY,
@@ -233,6 +238,9 @@ def init_db():
             room_id TEXT,
             room_pass TEXT);
         """)
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]
+        if "password_hash" not in cols:          # old database -> add the new column
+            c.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
         c.commit()
     return True
 
@@ -311,7 +319,7 @@ def current_user():
                     email, getattr(u, "name", "") or "")
             return st.session_state["google_user"]
     st.session_state.pop("google_user", None)
-    return st.session_state.get("guest_user")
+    return st.session_state.get("pw_user") or st.session_state.get("guest_user")
 
 
 def do_google_login():
@@ -326,6 +334,7 @@ def do_logout():
     was_google = "google_user" in st.session_state
     st.session_state.pop("google_user", None)
     st.session_state.pop("guest_user", None)
+    st.session_state.pop("pw_user", None)
     st.session_state.pop("is_admin", None)
     if was_google:
         st.logout()
@@ -345,6 +354,78 @@ def guest_cb():
     err = guest_login(st.session_state.get("guest_nick", ""))
     st.session_state["guest_err"] = err or ""
     if not err:
+        goto("Play")
+
+
+# ---------- email + password accounts ----------
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def hash_password(pw, salt=None):
+    salt = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000)
+    return f"{salt}${dk.hex()}"
+
+
+def check_password(pw, stored):
+    try:
+        salt, _ = stored.split("$", 1)
+    except (ValueError, AttributeError):
+        return False
+    return hmac.compare_digest(hash_password(pw, salt), stored)
+
+
+def register_user(nick, email, pw, pw2):
+    nick = (nick or "").strip()[:24]
+    email = (email or "").strip().lower()
+    if len(nick) < 2:
+        return "Enter a gamer name (at least 2 letters).", None
+    if not EMAIL_RE.match(email):
+        return "Enter a valid email address.", None
+    if len(pw or "") < 6:
+        return "Password must be at least 6 characters.", None
+    if pw != pw2:
+        return "Passwords do not match.", None
+    with closing(connect()) as c:
+        row = c.execute("SELECT id,password_hash FROM users WHERE email=?", (email,)).fetchone()
+        if row:
+            if row["password_hash"]:
+                return "This email is already registered. Please login.", None
+            return "This email was used with Google login. Use Continue with Google.", None
+        c.execute("INSERT INTO users(email,nick,password_hash) VALUES(?,?,?)",
+                  (email, nick, hash_password(pw)))
+        c.commit()
+        row = c.execute("SELECT id,email,nick FROM users WHERE email=?", (email,)).fetchone()
+    return None, dict(row)
+
+
+def password_login(email, pw):
+    email = (email or "").strip().lower()
+    with closing(connect()) as c:
+        row = c.execute("SELECT id,email,nick,password_hash FROM users WHERE email=?",
+                        (email,)).fetchone()
+    if not row or not row["password_hash"] or not check_password(pw or "", row["password_hash"]):
+        return "Wrong email or password.", None
+    return None, {"id": row["id"], "email": row["email"], "nick": row["nick"]}
+
+
+def login_cb():
+    err, u = password_login(st.session_state.get("li_email", ""), st.session_state.get("li_pw", ""))
+    st.session_state["li_err"] = err or ""
+    if u:
+        st.session_state["pw_user"] = u
+        st.session_state["li_pw"] = ""
+        goto("Play")
+
+
+def register_cb():
+    err, u = register_user(st.session_state.get("rg_nick", ""), st.session_state.get("rg_email", ""),
+                           st.session_state.get("rg_pw", ""), st.session_state.get("rg_pw2", ""))
+    st.session_state["rg_err"] = err or ""
+    if u:
+        st.session_state["pw_user"] = u
+        st.session_state["rg_pw"] = ""
+        st.session_state["rg_pw2"] = ""
         goto("Play")
 
 
@@ -381,6 +462,33 @@ def slide_login(user):
                 do_google_login()
         if not problems:
             _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
+
+        # Email + password login / register
+        _h('<div class="gnote" style="margin-top:14px">— or use email &amp; password —</div>')
+        tab_in, tab_reg = st.tabs(["LOGIN", "REGISTER"])
+        with tab_in:
+            st.text_input("Email", key="li_email", placeholder="Your email (e.g. name@gmail.com)",
+                          label_visibility="collapsed")
+            st.text_input("Password", key="li_pw", type="password", placeholder="Your password",
+                          label_visibility="collapsed")
+            st.button("LOGIN", key="li_btn", type="primary", use_container_width=True,
+                      on_click=login_cb)
+            if st.session_state.get("li_err"):
+                st.error(st.session_state["li_err"])
+        with tab_reg:
+            st.text_input("Gamer name", key="rg_nick", placeholder="Your gamer name",
+                          label_visibility="collapsed")
+            st.text_input("Email", key="rg_email", placeholder="Your email (e.g. name@gmail.com)",
+                          label_visibility="collapsed")
+            st.text_input("Password", key="rg_pw", type="password",
+                          placeholder="Create password (min 6 characters)",
+                          label_visibility="collapsed")
+            st.text_input("Confirm password", key="rg_pw2", type="password",
+                          placeholder="Confirm password", label_visibility="collapsed")
+            st.button("REGISTER", key="rg_btn", type="primary", use_container_width=True,
+                      on_click=register_cb)
+            if st.session_state.get("rg_err"):
+                st.error(st.session_state["rg_err"])
 
         # Testing-only guest login: shown while Google is not ready, or if GUEST_LOGIN=1
         if problems or guest_allowed():
