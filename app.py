@@ -9,7 +9,9 @@ Run:      streamlit run app.py
 
 Optional environment variables:
     PAYTM_UPI=yourname@upi          (shown under the QR, default 9082244589@fam)
-    ADMIN_PASSWORD=some-long-secret (unlocks the admin panel on the Play slide)
+    OWNER_EMAIL=you@gmail.com       (YOU: the only owner, can add/remove other admins)
+    ADMIN_PASSWORD=some-long-secret (needed to unlock the admin panel, for owner and admins)
+  (On Streamlit Cloud put both lines in Secrets, at the top, outside [auth].)
 
 >>> IMPORTANT: paste your payment QR text into QR_B64 below (search for "PASTE YOUR QR HERE").
     Or put a file called paytm_qr.png next to app.py and it will be used instead.
@@ -33,7 +35,21 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, "stronix.db")
 QR_PATH = os.path.join(BASE, "paytm_qr.png")
 PAYTM_UPI = os.environ.get("PAYTM_UPI", "9082244589@fam")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+
+
+def cfg(name, default=""):
+    """Read a setting from environment variables or Streamlit Secrets."""
+    v = os.environ.get(name, "")
+    if not v:
+        try:
+            v = str(st.secrets.get(name, ""))
+        except Exception:
+            v = ""
+    return v or default
+
+
+ADMIN_PASSWORD = cfg("ADMIN_PASSWORD")
+OWNER_EMAIL = cfg("OWNER_EMAIL").strip().lower()
 
 # =====================================================================
 # PASTE YOUR QR HERE
@@ -237,10 +253,15 @@ def init_db():
             mode TEXT PRIMARY KEY,
             room_id TEXT,
             room_pass TEXT);
+        CREATE TABLE IF NOT EXISTS admins(
+            email TEXT PRIMARY KEY);
         """)
         cols = [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]
         if "password_hash" not in cols:          # old database -> add the new column
             c.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        wcols = [r["name"] for r in c.execute("PRAGMA table_info(wallet)").fetchall()]
+        if "kills" not in wcols:
+            c.execute("ALTER TABLE wallet ADD COLUMN kills INTEGER NOT NULL DEFAULT 0")
         c.commit()
     return True
 
@@ -607,12 +628,53 @@ def award_kills(email, kills):
         u = c.execute("SELECT id,nick FROM users WHERE email=?", (email,)).fetchone()
         if not u:
             return "No player with that email.", None
-        pts = int(kills) * POINTS_PER_KILL
-        c.execute("INSERT INTO wallet(user_id,points) VALUES(?,?) "
-                  "ON CONFLICT(user_id) DO UPDATE SET points=points+?",
-                  (u["id"], pts, pts))
+        kills = int(kills)
+        pts = kills * POINTS_PER_KILL
+        c.execute("INSERT INTO wallet(user_id,points,kills) VALUES(?,?,?) "
+                  "ON CONFLICT(user_id) DO UPDATE SET points=points+?, kills=kills+?",
+                  (u["id"], pts, kills, pts, kills))
         c.commit()
-    return None, f"{u['nick']} got +{pts} points."
+    return None, f"{u['nick']} got +{kills} kills (+{pts} points)."
+
+
+def is_admin_user(user):
+    """True for the owner (OWNER_EMAIL) and for emails the owner added as admins."""
+    if not user:
+        return False
+    email = user["email"].strip().lower()
+    if email.endswith("@guest.local"):
+        return False
+    if OWNER_EMAIL and email == OWNER_EMAIL:
+        return True
+    with closing(connect()) as c:
+        return c.execute("SELECT 1 FROM admins WHERE email=?", (email,)).fetchone() is not None
+
+
+def is_owner(user):
+    return bool(user and OWNER_EMAIL and user["email"].strip().lower() == OWNER_EMAIL)
+
+
+def list_admins():
+    with closing(connect()) as c:
+        return [r["email"] for r in c.execute("SELECT email FROM admins ORDER BY email").fetchall()]
+
+
+def add_admin(email):
+    email = (email or "").strip().lower()
+    if not EMAIL_RE.match(email):
+        return "Enter a valid email address."
+    if email == OWNER_EMAIL:
+        return "That is already the owner."
+    with closing(connect()) as c:
+        c.execute("INSERT OR IGNORE INTO admins(email) VALUES(?)", (email,))
+        c.commit()
+    return None
+
+
+def remove_admin(email):
+    with closing(connect()) as c:
+        c.execute("DELETE FROM admins WHERE email=?", (email,))
+        c.commit()
 
 
 # =====================================================================
@@ -640,16 +702,19 @@ def _stepper(stage):
     return f'<div class="stepper">{"".join(parts)}</div>'
 
 
-def _admin_panel():
+def _admin_panel(user):
+    if not is_admin_user(user):          # normal players never see this panel
+        return
     with st.expander("ADMIN PANEL"):
         if not ADMIN_PASSWORD:
-            st.info("Set the ADMIN_PASSWORD environment variable to enable this panel.")
+            st.info("Set ADMIN_PASSWORD in Secrets to unlock this panel.")
             return
-        if not st.session_state.get("is_admin"):
+        me = user["email"].strip().lower()
+        if st.session_state.get("is_admin") != me:
             pw = st.text_input("Admin password", type="password", key="adm_pw")
             if st.button("UNLOCK", key="adm_unlock"):
                 if hmac.compare_digest(pw.encode(), ADMIN_PASSWORD.encode()):
-                    st.session_state["is_admin"] = True
+                    st.session_state["is_admin"] = me
                     st.rerun()
                 else:
                     st.error("Wrong password.")
@@ -689,12 +754,44 @@ def _admin_panel():
             close_match(rm)
             st.success("Approved entries for this match are closed.")
 
-        st.markdown(f"**Add kills** ({POINTS_PER_KILL} points per kill)")
-        em = st.text_input("Player email", key="adm_em")
-        kills = st.number_input("Kills", min_value=0, step=1, key="adm_kills")
-        if st.button("ADD POINTS", key="adm_pts"):
-            err, ok = award_kills(em, kills)
-            st.error(err) if err else st.success(ok)
+        st.markdown(f"**Add kills** for players of the match selected above ({POINTS_PER_KILL} points per kill). "
+                    "They appear on the Leaderboard.")
+        with closing(connect()) as c:
+            plist = c.execute(
+                "SELECT DISTINCT u.email, u.nick FROM entries e JOIN users u ON u.id=e.user_id "
+                "WHERE e.mode=? AND e.status IN ('approved','done') ORDER BY u.nick",
+                (rm,)).fetchall()
+        if not plist:
+            st.caption("No approved players in this match yet.")
+        else:
+            label = {p["email"]: f"{p['nick']} · {p['email']}" for p in plist}
+            who = st.selectbox("Player", list(label.keys()), key=f"adm_who_{rm}",
+                               format_func=lambda e: label[e])
+            kills = st.number_input("Kills", min_value=0, step=1, key=f"adm_kills_{rm}")
+            if st.button("ADD KILLS", key="adm_pts"):
+                err, ok = award_kills(who, kills)
+                st.error(err) if err else st.success(ok)
+
+        if is_owner(user):
+            st.markdown("**Admins** (only you, the owner, can add or remove admins)")
+            adm = list_admins()
+            if not adm:
+                st.caption("No extra admins yet.")
+            for e in adm:
+                a, b = st.columns([4, 1])
+                a.write(e)
+                if b.button("REMOVE", key=f"rmadm_{e}"):
+                    remove_admin(e)
+                    st.rerun()
+            new = st.text_input("Give admin access to this email", key="adm_new",
+                                placeholder="friend@gmail.com")
+            if st.button("ADD ADMIN", key="adm_add"):
+                err = add_admin(new)
+                if err:
+                    st.error(err)
+                else:
+                    st.success("Admin added. They must also know the admin password.")
+                    st.rerun()
 
         if st.button("LOCK ADMIN", key="adm_lock"):
             st.session_state.pop("is_admin", None)
@@ -799,7 +896,7 @@ def slide_play(user):
 
 def play_page(user):
     slide_play(user)
-    _admin_panel()
+    _admin_panel(user)
 
 
 # =====================================================================
@@ -935,19 +1032,23 @@ def slide_leaderboard():
        f'<th>Matches</th><th>Booyahs</th><th>Kills</th><th>Points</th></tr>{body}</table></div>')
 
     _h('<div class="slide"><div class="sec-title">TOP <em>PLAYERS</em></div>'
-       '<div class="sec-sub">Coins earned from kills.</div></div>')
+       '<div class="sec-sub">Players who joined a match, ranked by kills.</div></div>')
     with closing(connect()) as c:
         rows = c.execute(
-            "SELECT u.nick, w.points FROM wallet w JOIN users u ON u.id=w.user_id "
-            "ORDER BY w.points DESC LIMIT 20").fetchall()
+            "SELECT u.nick, COUNT(e.id) AS matches, COALESCE(w.kills,0) AS kills, "
+            "COALESCE(w.points,0) AS points "
+            "FROM users u JOIN entries e ON e.user_id=u.id AND e.status IN ('approved','done') "
+            "LEFT JOIN wallet w ON w.user_id=u.id "
+            "GROUP BY u.id ORDER BY kills DESC, points DESC, matches DESC LIMIT 20").fetchall()
     if not rows:
-        _h('<div class="glass">No player coins yet. Play a match to get on the board.</div>')
+        _h('<div class="glass">No players yet. Players appear here after their payment is approved.</div>')
         return
     body = "".join(
-        f"<tr><td>{i}</td><td>{html.escape(r['nick'])}</td><td>{r['points']}</td></tr>"
+        f"<tr><td>{i}</td><td><b>{html.escape(r['nick'])}</b></td><td>{r['matches']}</td>"
+        f"<td>{r['kills']}</td><td style='color:#ffb703;font-weight:700'>{r['points']}</td></tr>"
         for i, r in enumerate(rows, 1))
-    _h(f'<div class="glass"><table class="lb"><tr><th>#</th><th>Player</th>'
-       f'<th>Coins</th></tr>{body}</table></div>')
+    _h(f'<div class="glass"><table class="lb"><tr><th>#</th><th>Player</th><th>Matches</th>'
+       f'<th>Kills</th><th>Coins</th></tr>{body}</table></div>')
 
 
 # =====================================================================
