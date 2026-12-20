@@ -1,0 +1,14 @@
+# secrets - NEVER upload these
+.streamlit/secrets.toml
+.env
+
+# local database (contains player data)
+stronix.db
+*.db
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
