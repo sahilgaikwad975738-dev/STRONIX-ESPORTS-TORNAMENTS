@@ -38,7 +38,11 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 #     QR_B64 = (  ...  )
 # and replace the empty "" below with it. Keep the brackets.
 # =====================================================================
-QR_B64 = (
+try:                                   # reuse the QR from your old play.py if it is still here
+    from play import QR_B64 as _OLD_QR
+except Exception:
+    _OLD_QR = ""
+QR_B64 = _OLD_QR or (
     ""
 )
 
@@ -54,39 +58,84 @@ MODES = [
 ]
 MODE_FEE = {m[0]: m[1] for m in MODES}
 
-SLIDES = ["Login", "Home", "Play", "Leaderboard"]   # Login is the FIRST slide
+SLIDES = ["Login", "Home", "Tournaments", "Leaderboard", "Wallet"]   # Login is the FIRST slide
 
 BASE_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap');
-:root{--or:#ff7a00;--am:#ffb000;--cy:#00e5ff;--mut:#8f9ab3;--bg:#070a12;}
-html,body,[data-testid="stAppViewContainer"],.stApp{background:radial-gradient(1200px 600px at 20% -10%,#1a1030 0%,#070a12 55%) !important;color:#e8ecf7;font-family:'Rajdhani',sans-serif;}
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+:root{--or:#ff7a00;--am:#ffb703;--cy:#ffb703;--mut:#a1a1aa;--bg:#070709;--panel:#0d0d12;--line:rgba(255,145,0,.16);}
+html,body,[data-testid="stAppViewContainer"],.stApp{background:#070709 !important;color:#f4f4f6;font-family:'Inter',sans-serif;}
+.stApp:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+ background-image:linear-gradient(rgba(255,122,0,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,122,0,.045) 1px,transparent 1px);background-size:40px 40px;}
 [data-testid="stHeader"]{background:transparent;}
 #MainMenu,footer{visibility:hidden;}
-.block-container{max-width:980px;padding-top:1.2rem;}
+.block-container{max-width:1180px;padding-top:0 !important;position:relative;z-index:1;}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#0d0d12}::-webkit-scrollbar-thumb{background:#2d2d3b;border-radius:99px}::-webkit-scrollbar-thumb:hover{background:#ff7a00}
+
+/* ticker */
+@keyframes ticker{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.ticker{background:linear-gradient(90deg,#c94600,#ff7a00,#ffb703);color:#000;font-weight:800;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;overflow:hidden;padding:7px 0;margin:0 -5rem 0;border-bottom:1px solid rgba(255,200,80,.4);}
+.ticker .tk{display:flex;width:max-content;animation:ticker 28s linear infinite;}
+.ticker .tk:hover{animation-play-state:paused;}
+.ticker .tk span{padding-right:32px;white-space:nowrap;}
+
+/* header */
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.1);}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand svg{width:42px;height:42px;filter:drop-shadow(0 0 12px rgba(255,122,0,.55));}
+.brand .nm{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:1.3rem;letter-spacing:.04em;color:#fff;line-height:1;}
+.brand .nm em{font-style:normal;color:#ff7a00;}
+.brand .sb{font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:#a1a1aa;margin-top:5px;}
+.rj{font-size:.6rem;font-weight:700;letter-spacing:.15em;padding:2px 6px;border-radius:5px;background:rgba(255,122,0,.15);color:#ffb703;border:1px solid rgba(255,122,0,.3);margin-left:8px;vertical-align:middle;}
+.coinpill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;background:#1a1a24;border:1px solid rgba(255,122,0,.3);font-weight:700;font-size:.78rem;color:#ffb703;}
+.coinpill i{width:17px;height:17px;border-radius:50%;background:linear-gradient(135deg,#fcd34d,#ea580c);color:#000;font-style:normal;font-weight:900;font-size:.62rem;display:flex;align-items:center;justify-content:center;}
+.coinpill small{color:#a1a1aa;font-weight:500;}
+
+/* nav tabs (radio) */
+div[role="radiogroup"]{gap:4px !important;}
+div[role="radiogroup"] label{background:transparent;border-radius:10px;padding:7px 14px;font-weight:600;color:#d4d4d8;}
+div[role="radiogroup"] label:hover{background:rgba(255,255,255,.05);}
+div[role="radiogroup"] label:has(input:checked){background:rgba(255,122,0,.12);color:#ffb703;}
+div[role="radiogroup"] label > div:first-child{display:none;}
+
+/* generic */
 .slide{margin:10px 0 18px;}
-.sec-title{font-family:'Orbitron',sans-serif;font-weight:900;font-size:2.2rem;letter-spacing:.06em;color:#fff;}
-.sec-title em{font-style:normal;color:var(--or);text-shadow:0 0 22px rgba(255,122,0,.5);}
-.sec-sub{color:var(--mut);font-size:1.1rem;margin:4px 0 14px;}
-.glass{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px 20px;backdrop-filter:blur(8px);margin:10px 0;}
-.notice{border-radius:14px;padding:14px 16px;margin:10px 0;font-size:1.05rem;}
-.stat .k{font-size:.72rem;letter-spacing:.28em;color:var(--mut);text-transform:uppercase;}
+.sec-title{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:2.1rem;letter-spacing:.04em;color:#fff;text-transform:uppercase;}
+.sec-title em{font-style:normal;color:#ff7a00;}
+.sec-sub{color:#a1a1aa;font-size:1.02rem;margin:4px 0 14px;}
+.glass{background:linear-gradient(180deg,rgba(22,22,30,.88),rgba(13,13,18,.94));border:1px solid rgba(255,145,0,.16);border-radius:16px;padding:18px 20px;backdrop-filter:blur(12px);margin:10px 0;transition:border-color .2s;}
+.glass:hover{border-color:rgba(255,145,0,.42);}
+.notice{border-radius:14px;padding:14px 16px;margin:10px 0;font-size:1.02rem;}
+.stat .k{font-size:.7rem;letter-spacing:.25em;color:#a1a1aa;text-transform:uppercase;}
 .bar{height:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:8px;}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb000,#ff5a00);}
-.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;}
-.mcard{background:rgba(255,255,255,.05);border:1px solid rgba(255,122,0,.35);border-radius:16px;padding:14px;}
-.mcard .n{font-family:'Orbitron',sans-serif;font-weight:700;color:#fff;}
-.mcard .f{font-family:'Orbitron',sans-serif;font-weight:900;font-size:1.6rem;color:var(--am);}
-.mcard .d{color:var(--mut);}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb703,#ff5a00);}
 .lb{width:100%;border-collapse:collapse;}
-.lb td,.lb th{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left;}
-.lb th{color:var(--mut);font-size:.72rem;letter-spacing:.25em;text-transform:uppercase;}
-.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"]{background:linear-gradient(135deg,#ffb000,#ff5a00);color:#190b05;border:0;font-family:'Orbitron',sans-serif;font-weight:800;letter-spacing:.08em;border-radius:12px;}
-.stButton>button{border-radius:12px;font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:.06em;}
-.login-wrap{max-width:520px;margin:0 auto;text-align:center;}
-.login-logo{font-family:'Orbitron',sans-serif;font-weight:900;font-size:2.6rem;letter-spacing:.12em;color:#fff;}
-.login-logo em{font-style:normal;color:var(--or);}
-.gnote{color:var(--mut);font-size:.9rem;margin-top:8px;text-align:center;}
+.lb td,.lb th{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;}
+.lb th{color:#a1a1aa;font-size:.7rem;letter-spacing:.25em;text-transform:uppercase;}
+.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"]{background:linear-gradient(135deg,#ff9900,#ff5e00);color:#09090b;border:0;font-family:'Chakra Petch',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-radius:10px;box-shadow:0 6px 24px rgba(255,106,0,.35);}
+.stButton>button[kind="primary"]:hover{filter:brightness(1.06);transform:translateY(-2px);}
+.stButton>button{border-radius:10px;font-family:'Chakra Petch',sans-serif;font-weight:700;letter-spacing:.06em;}
+
+/* hero */
+@keyframes glowPulse{0%,100%{box-shadow:0 0 22px rgba(255,122,0,.28)}50%{box-shadow:0 0 38px rgba(255,183,3,.5)}}
+.hero{position:relative;overflow:hidden;border:1px solid rgba(255,145,0,.2);border-radius:20px;padding:44px 28px;margin:18px 0;
+ background:radial-gradient(700px 300px at 85% 0%,rgba(255,122,0,.28),transparent 60%),radial-gradient(600px 300px at 0% 100%,rgba(201,70,0,.25),transparent 60%),linear-gradient(180deg,#13131a,#0d0d12);animation:glowPulse 3.5s ease-in-out infinite;}
+.hero .tag{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;padding:5px 12px;border-radius:99px;background:rgba(255,122,0,.15);color:#ffb703;border:1px solid rgba(255,122,0,.35);}
+.hero h1{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:clamp(2rem,5vw,3.6rem);line-height:1.05;margin:14px 0 10px;color:#fff;}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,#ffb703,#ff5e00);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.hero p{color:#cbd0dc;font-size:1.1rem;max-width:640px;}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px;}
+.stbox{background:rgba(255,255,255,.04);border:1px solid rgba(255,145,0,.18);border-radius:14px;padding:12px 14px;}
+.stbox b{display:block;font-family:'Chakra Petch',sans-serif;font-size:1.6rem;color:#ffb703;}
+.stbox span{font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;color:#a1a1aa;}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;}
+.mcard{background:linear-gradient(180deg,rgba(22,22,30,.88),rgba(13,13,18,.94));border:1px solid rgba(255,145,0,.18);border-radius:16px;padding:16px;transition:all .2s;}
+.mcard:hover{border-color:rgba(255,145,0,.5);transform:translateY(-3px);}
+.mcard .n{font-family:'Chakra Petch',sans-serif;font-weight:700;color:#fff;font-size:1.1rem;}
+.mcard .f{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:1.9rem;color:#ffb703;}
+.mcard .d{color:#a1a1aa;font-size:.92rem;}
+.login-wrap{max-width:520px;margin:20px auto 0;text-align:center;}
+.gnote{color:#a1a1aa;font-size:.9rem;margin-top:8px;text-align:center;}
 
 /* black text inside input boxes (light boxes so black is readable) */
 div[data-baseweb="input"],div[data-baseweb="base-input"]{background:#f1f4fb !important;}
@@ -101,7 +150,7 @@ div[data-baseweb="input"] button,div[data-baseweb="input"] svg{color:#000 !impor
 .stp b{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:.7rem;}
 .stp.done{border-color:rgba(45,255,154,.5);color:#b6ffd9;}
 .stp.done b{background:#2dff9a;color:#04170d;}
-.stp.now{border-color:var(--or);color:#fff;box-shadow:0 0 18px rgba(255,122,0,.35);}
+.stp.now{border-color:#ff7a00;color:#fff;box-shadow:0 0 18px rgba(255,122,0,.35);}
 .stp.now b{background:linear-gradient(135deg,#ffb000,#ff5a00);color:#190b05;}
 .paybox{margin:8px 0 14px;border-color:rgba(255,122,0,.45);}
 .paytag{display:inline-block;font-family:'Orbitron',sans-serif;font-size:.66rem;letter-spacing:.3em;color:#190b05;background:linear-gradient(90deg,#ffb000,#ff5a00);padding:5px 12px;border-radius:999px;margin-bottom:14px;font-weight:800;}
@@ -131,7 +180,7 @@ def _h(markup):
 
 def goto(name):
     """Button callback: switch slide (play code sends people to 'Register' = Login)."""
-    st.session_state["slide"] = "Login" if name == "Register" else name
+    st.session_state["slide"] = {"Register": "Login", "Play": "Tournaments"}.get(name, name)
 
 
 # =====================================================================
@@ -541,34 +590,116 @@ def play_page(user):
 
 
 # =====================================================================
+# HEADER (ticker + brand + coins)
+# =====================================================================
+LOGO_SVG = (
+    '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs>'
+    '<linearGradient id="hg" x1="0%" y1="0%" x2="100%" y2="100%">'
+    '<stop offset="0%" stop-color="#ffcc00"/><stop offset="50%" stop-color="#ff7a00"/>'
+    '<stop offset="100%" stop-color="#d94800"/></linearGradient></defs>'
+    '<polygon points="50,4 92,27 92,73 50,96 8,73 8,27" fill="url(#hg)" stroke="#111114" stroke-width="4"/>'
+    '<polygon points="50,12 85,31 85,69 50,88 15,69 15,31" fill="none" stroke="#111114" stroke-width="3.2"/>'
+    '<text x="50" y="68" text-anchor="middle" font-family="Chakra Petch,Impact,sans-serif" '
+    'font-weight="900" font-size="56" fill="#0d0d10" letter-spacing="-2">S</text></svg>'
+)
+
+TICKER_ITEMS = (
+    "<span>● MEGA WINTER CHAMPIONSHIP • 216 SQUADS • PRIZE POOL UP TO ₹10,000 • STAGE 1 ENTRY ₹49!</span>"
+    "<span>•</span>"
+    "<span>STRONIX ESPORTS | RAJASTHAN • DAILY FREE FIRE SCRIMS AT 7:00 PM &amp; 10:30 PM IST</span>"
+    "<span>•</span>"
+    "<span>INSTANT UPI PAYOUTS • 100% FAIR PLAY &amp; ANTI-CHEAT</span>"
+    "<span>•</span>"
+)
+
+
+def render_header(user):
+    pts = get_points(user["id"]) if user else 0
+    _h(f"""
+    <div class="ticker"><div class="tk">{TICKER_ITEMS}{TICKER_ITEMS}</div></div>
+    <div class="hdr">
+      <div class="brand">{LOGO_SVG}
+        <div>
+          <div class="nm">STRONIX <em>ESPORTS</em><span class="rj">RJ</span></div>
+          <div class="sb">Rajasthan Gaming Arena</div>
+        </div>
+      </div>
+      <div class="coinpill"><i>S</i>{pts}<small>Coins</small></div>
+    </div>""")
+
+
+def get_history(uid):
+    with closing(connect()) as c:
+        return c.execute(
+            "SELECT mode,fee,status,free,created FROM entries WHERE user_id=? "
+            "ORDER BY id DESC LIMIT 15", (uid,)).fetchall()
+
+
+def slide_wallet(user):
+    if not user:
+        _h("""
+        <div class="slide"><div class="sec-title">MY <em>WALLET</em></div>
+        <div class="sec-sub">Log in to see your coins and match history.</div></div>""")
+        st.button("LOG IN  →", type="primary", on_click=goto, args=("Login",), key="wal_login")
+        return
+    pts = get_points(user["id"])
+    pct = int(min(pts, FREE_MATCH_POINTS) / FREE_MATCH_POINTS * 100)
+    _h(f"""
+    <div class="slide"><div class="sec-title">MY <em>WALLET</em></div>
+    <div class="sec-sub">Earn {POINTS_PER_KILL} coins per kill. {FREE_MATCH_POINTS} coins = 1 free match.</div>
+    <div class="glass ptcard"><div class="stat"><div class="k">Your coins</div></div>
+    <div class="big">{pts} <span style="font-size:1rem;color:#a1a1aa">/ {FREE_MATCH_POINTS}</span></div>
+    <div class="bar"><i style="width:{pct}%"></i></div></div></div>""")
+    rows = get_history(user["id"])
+    if not rows:
+        _h('<div class="glass">No matches yet. Join one from Tournaments.</div>')
+        return
+    body = "".join(
+        f"<tr><td>{html.escape(r['mode'])}</td><td>{'FREE' if r['free'] else '₹' + str(r['fee'])}</td>"
+        f"<td>{html.escape(r['status'].upper())}</td><td>{html.escape(str(r['created'])[:16])}</td></tr>"
+        for r in rows)
+    _h(f'<div class="glass"><table class="lb"><tr><th>Match</th><th>Fee</th><th>Status</th>'
+       f'<th>Date</th></tr>{body}</table></div>')
+
+
+# =====================================================================
 # HOME + LEADERBOARD
 # =====================================================================
 def slide_home(user):
-    _h("""
-    <div class="slide">
-      <div class="sec-title">STRO<em>NIX</em> ESPORTS</div>
-      <div class="sec-sub">Pay a small entry fee, get the custom room, win points, play free matches.</div>
-    </div>""")
     cards = "".join(
         f'<div class="mcard"><div class="n">{html.escape(n)}</div><div class="f">₹{fee}</div>'
         f'<div class="d">{html.escape(d)}</div></div>' for n, fee, d in MODES)
-    _h(f'<div class="mgrid">{cards}</div>')
+    _h(f"""
+    <div class="hero">
+      <span class="tag">● Live · Free Fire Tournaments</span>
+      <h1>RAJASTHAN'S PREMIER <em>FREE FIRE</em> TOURNAMENT ARENA</h1>
+      <p>Pay a small entry fee, get your custom room, win coins and play free matches.
+         Daily scrims at 7:00 PM &amp; 10:30 PM IST with instant UPI payouts.</p>
+      <div class="stats">
+        <div class="stbox"><b>216</b><span>Squads</span></div>
+        <div class="stbox"><b>₹10,000</b><span>Prize pool</span></div>
+        <div class="stbox"><b>₹49</b><span>Stage 1 entry</span></div>
+        <div class="stbox"><b>100%</b><span>Fair play</span></div>
+      </div>
+    </div>""")
+    if user:
+        st.button("JOIN A MATCH  →", type="primary", on_click=goto, args=("Tournaments",),
+                  key="home_play")
+    else:
+        st.button("SIGN IN TO PLAY  →", type="primary", on_click=goto, args=("Login",),
+                  key="home_login")
+    _h(f'<div class="slide"><div class="sec-title">CHOOSE YOUR <em>MATCH</em></div></div>'
+       f'<div class="mgrid">{cards}</div>')
     _h(f"""
     <div class="glass">
       <div class="stat"><div class="k">How it works</div></div>
       <ol style="color:#cbd3e4;font-size:1.05rem;padding-left:20px;margin:8px 0 0">
-        <li>Log in with your Google account.</li>
+        <li>Sign in with your Google account.</li>
         <li>Pick a match and pay the entry fee by UPI.</li>
         <li>Submit your UTR. After verification, the Room ID and password unlock.</li>
-        <li>Earn {POINTS_PER_KILL} points per kill. {FREE_MATCH_POINTS} points = 1 free match.</li>
+        <li>Earn {POINTS_PER_KILL} coins per kill. {FREE_MATCH_POINTS} coins = 1 free match.</li>
       </ol>
     </div>""")
-    if user:
-        st.button("PLAY NOW  →", type="primary", on_click=goto, args=("Play",),
-                  key="home_play")
-    else:
-        st.button("LOG IN  →", type="primary", on_click=goto, args=("Login",),
-                  key="home_login")
 
 
 def slide_leaderboard():
@@ -602,18 +733,28 @@ def main():
     if "slide" not in st.session_state:
         st.session_state["slide"] = "Login"          # first slide
 
-    st.radio("Menu", SLIDES, key="slide", horizontal=True,
-             label_visibility="collapsed")
+    render_header(user)
+    nav, act = st.columns([5, 1])
+    with nav:
+        st.radio("Menu", SLIDES, key="slide", horizontal=True, label_visibility="collapsed")
+    with act:
+        if user:
+            st.button("LOG OUT", key="top_out", on_click=do_logout, use_container_width=True)
+        else:
+            st.button("SIGN IN", key="top_in", type="primary", on_click=goto,
+                      args=("Login",), use_container_width=True)
     slide = st.session_state["slide"]
 
     if slide == "Login":
         slide_login(user)
     elif slide == "Home":
         slide_home(user)
-    elif slide == "Play":
+    elif slide == "Tournaments":
         play_page(user)
     elif slide == "Leaderboard":
         slide_leaderboard()
+    elif slide == "Wallet":
+        slide_wallet(user)
 
 
 main()
