@@ -373,10 +373,13 @@ def slide_login(user):
     </div>""")
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
-        if not problems:
-            if st.button("Continue with Google", type="primary", key="google_login",
-                         icon=":material/login:", use_container_width=True):
+        if st.button("Continue with Google", type="primary", key="google_login",
+                     icon=":material/login:", use_container_width=True):
+            if problems:
+                st.warning("Google login is not set up yet. Please use guest login below.")
+            else:
                 do_google_login()
+        if not problems:
             _h('<div class="gnote">You will be taken to Google to choose your account.</div>')
 
         # Testing-only guest login: shown while Google is not ready, or if GUEST_LOGIN=1
